@@ -3,11 +3,12 @@
 all: install build global
 
 install:
-	npm install
+	pnpm install
 
 build:
-	npm run build
+	pnpm run build
 	chmod +x dist/index.js
 
+# Same as `npm link` for the bin: symlink into the active Node's global bin (already on PATH)
 global:
-	npm link
+	ln -sf "$(CURDIR)/dist/index.js" "$$(npm prefix -g)/bin/xoegit"
