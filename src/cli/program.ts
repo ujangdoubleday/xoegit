@@ -33,4 +33,9 @@ program
     '--lang <code>',
     'Output language for the report (e.g., en, id, ja). Defaults to en',
     'en'
+  )
+  .option('--json', 'With --report: print detailed commit data as JSON')
+  .option(
+    '--ai-summary',
+    'With --report: JSON output plus an AI-generated summary (implies --json)'
   );
