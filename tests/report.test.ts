@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { parsePeriod, getPeriodLabel } from '../src/git/report.js';
+import {
+  parsePeriod,
+  getPeriodLabel,
+  parseConventional,
+  parseLogRecords,
+  splitPatchByFile,
+} from '../src/git/report.js';
 import { generateReportSystemPrompt, generateReportUserPrompt } from '../src/prompts/report.js';
 
 describe('Git Report Module', () => {
@@ -127,6 +133,67 @@ describe('Report Prompts', () => {
       });
       expect(prompt).toContain('4 weeks');
       expect(prompt).toContain('2024-01-01 | feat: add login');
+    });
+  });
+});
+
+describe('Detailed report parsing', () => {
+  it('parses conventional commit subjects', () => {
+    expect(parseConventional('feat(cli)!: add json')).toEqual({
+      type: 'feat',
+      scope: 'cli',
+      breaking: true,
+    });
+    expect(parseConventional('fix: bug')).toEqual({ type: 'fix', scope: null, breaking: false });
+    expect(parseConventional('random message')).toEqual({
+      type: null,
+      scope: null,
+      breaking: false,
+    });
+  });
+
+  it('parses log records with numstat and multi-line body', () => {
+    const raw =
+      '\x1eabc123\x1fabc\x1fJane\x1fj@x.io\x1f2026-12-01T10:00:00+07:00\x1fp1\x1ffeat(git): add x\x1fline1\nline2\n\x1f\n3\t1\tsrc/a.ts\n-\t-\timg.png\n' +
+      '\x1edef456\x1fdef\x1fBob\x1fb@x.io\x1f2026-12-02T10:00:00+07:00\x1fp1 p2\x1fMerge branch\x1f\x1f';
+    const [a, b] = parseLogRecords(raw);
+    expect(a.hash).toBe('abc123');
+    expect(a.body).toBe('line1\nline2');
+    expect(a.type).toBe('feat');
+    expect(a.files).toEqual([
+      { path: 'src/a.ts', status: 'modified', additions: 3, deletions: 1, binary: false },
+      { path: 'img.png', status: 'modified', additions: 0, deletions: 0, binary: true },
+    ]);
+    expect(a.stats).toEqual({ filesChanged: 2, additions: 3, deletions: 1 });
+    expect(b.isMerge).toBe(true);
+    expect(b.files).toEqual([]);
+  });
+
+  it('splits a patch per file with status and truncation', () => {
+    const patch = [
+      'diff --git a/new.ts b/new.ts',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/new.ts',
+      '@@ -0,0 +1,3 @@',
+      '+a',
+      '+b',
+      '+c',
+      'diff --git a/old.ts b/old.ts',
+      'deleted file mode 100644',
+      '@@ -1 +0,0 @@',
+      '-x',
+    ].join('\n');
+    const files = splitPatchByFile(patch, 2);
+    expect(files.get('new.ts')).toEqual({
+      status: 'added',
+      snippet: '@@ -0,0 +1,3 @@\n+a',
+      truncated: true,
+    });
+    expect(files.get('old.ts')).toEqual({
+      status: 'deleted',
+      snippet: '@@ -1 +0,0 @@\n-x',
+      truncated: false,
     });
   });
 });
