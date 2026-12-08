@@ -44,7 +44,8 @@ export class GeminiProvider implements AIProvider {
    * Generate content using Gemini with automatic model fallback on rate limit
    */
   async generateContent(systemPrompt: string, userMessage: string): Promise<string> {
-    const ai = new GoogleGenAI({ apiKey: this.apiKey });
+    // SDK v3 defaults to the v1 API, which rejects systemInstruction; v1beta supports it
+    const ai = new GoogleGenAI({ apiKey: this.apiKey, apiVersion: 'v1beta' });
 
     // Get ordered list of models to try (configured model first, then fallback)
     const modelsToTry = getModelList('gemini', this.model) as GeminiModelName[];
